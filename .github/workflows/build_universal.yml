@@ -16,7 +16,7 @@ on:
         default: "default"
         type: string
       root_flavors:
-        description: "Root flavor(s) to build (all = BakaSU + KernelSU + KernelSU-Next + SukiSU-Nova)"
+        description: "Root flavor(s) to build (all = BakaSU + KernelSU + KernelSU-Next)"
         required: true
         default: "all"
         type: choice
@@ -25,7 +25,6 @@ on:
           - bakasu
           - kernelsu
           - next
-          - sukisu-nova
       lto_mode:
         description: "Clang LTO mode (thin recommended for release; none for faster debug)"
         required: true
@@ -224,44 +223,23 @@ jobs:
           AK3_SHA="$(resolve_sha "$AK3_REPO" "master")"
           AK3_ARM64_TOOLS_SHA="$(resolve_sha "$AK3_REPO" "arm64-tools")"
 
-          # Resolve all 4 root implementations (1:1 aligned with WildKernels/GKI_KernelSU_SUSFS)
+          # Resolve the three supported Root implementations.
           if [ "$IN_ENABLE_SUSFS" = "true" ]; then
             NEXT_REPO="https://github.com/pershoot/KernelSU-Next.git"
             NEXT_BRANCH="dev-susfs"
-            SUKISU_BRANCH="builtin-new"
           else
             NEXT_REPO="https://github.com/KernelSU-Next/KernelSU-Next.git"
             NEXT_BRANCH="dev"
-            SUKISU_BRANCH="builtin-new"
           fi
 
           BAKASU_SHA="$(resolve_sha "https://github.com/Baka-SU/BakaSU.git" "main")"
           KSU_SHA="$(resolve_sha "https://github.com/tiann/KernelSU.git" "main")"
           NEXT_SHA="$(resolve_sha "$NEXT_REPO" "$NEXT_BRANCH")"
-          # Keep a reviewed, reproducible SukiSU pin; detect upstream movement without auto-updating.
-          SUKISU_SHA="5a3ec4145059ed2c4f22c70a16a28a616e104c33"
-          if [ "$IN_ROOT_FLAVORS" = "all" ] || [ "$IN_ROOT_FLAVORS" = "sukisu-nova" ]; then
-            SUKISU_REMOTE_SHA="$(resolve_sha "https://github.com/SukiSU-Nova/SukiSU-Nova.git" "$SUKISU_BRANCH" || true)"
-            if [ -z "$SUKISU_REMOTE_SHA" ]; then
-              echo "::warning::Could not resolve SukiSU-Nova $SUKISU_BRANCH for pin-drift check; the build remains pinned."
-            elif [ "$SUKISU_REMOTE_SHA" != "$SUKISU_SHA" ]; then
-              echo "::warning::SukiSU-Nova $SUKISU_BRANCH moved: pinned=$SUKISU_SHA upstream=$SUKISU_REMOTE_SHA (review before updating the pin)."
-              {
-                echo "### SukiSU-Nova pin update available"
-                echo ""
-                echo "- Pinned build commit: $SUKISU_SHA"
-                echo "- Current upstream branch: $SUKISU_REMOTE_SHA"
-                echo "- The build remains pinned; review the diff and update the pin manually."
-              } >> "$GITHUB_STEP_SUMMARY"
-            else
-              echo "SukiSU-Nova pin is current: $SUKISU_SHA"
-            fi
-          fi
 
           MATRIX_JSON="$(python3 - "$IN_CLEAN_BASELINE" "$IN_ROOT_FLAVORS" \
-            "$BAKASU_SHA" "$KSU_SHA" "$NEXT_REPO" "$NEXT_BRANCH" "$NEXT_SHA" "$SUKISU_BRANCH" "$SUKISU_SHA" <<'PY'
+            "$BAKASU_SHA" "$KSU_SHA" "$NEXT_REPO" "$NEXT_BRANCH" "$NEXT_SHA" <<'PY'
           import json, sys
-          clean, want, b_sha, k_sha, n_repo, n_br, n_sha, s_br, s_sha = sys.argv[1:10]
+          clean, want, b_sha, k_sha, n_repo, n_br, n_sha = sys.argv[1:8]
           if clean == "true":
               items = [{"flavor": "clean-baseline", "variant": "CleanBaseline", "dir": "", "repo": "", "branch": "", "commit": ""}]
           else:
@@ -290,16 +268,8 @@ jobs:
                       "branch": n_br,
                       "commit": n_sha,
                   },
-                  "sukisu-nova": {
-                      "flavor": "sukisu-nova",
-                      "variant": "SukiSU-Nova",
-                      "dir": "KernelSU",
-                      "repo": "https://github.com/SukiSU-Nova/SukiSU-Nova.git",
-                      "branch": s_br,
-                      "commit": s_sha,
-                  },
               }
-              order = ["bakasu", "kernelsu", "next", "sukisu-nova"]
+              order = ["bakasu", "kernelsu", "next"]
               keys = order if want == "all" else [want]
               items = [catalog[k] for k in keys]
           print(json.dumps({"include": items}, separators=(",", ":")))
@@ -547,11 +517,6 @@ jobs:
             KSU_COUNT="$(git -C "$ROOT_DIR" rev-list --count HEAD)"
             KSU_TAG="$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || echo "main")"
             VER_CODE=$((30000 + KSU_COUNT))
-          elif [ "$ROOT_FLAVOR" = "sukisu-nova" ]; then
-            KSU_COUNT="$(git -C "$ROOT_DIR" rev-list --count HEAD)"
-            KSU_TAG="$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || echo "builtin-new")"
-            VER_CODE=$((30000 + KSU_COUNT - 4001))
-            python3 "$GITHUB_WORKSPACE/.github/scripts/susfs_helpers.py" trim-sukisu-managers "$ROOT_DIR"
           fi
 
           if [ ! -f "$ROOT_DIR/kernel/Kconfig" ] || [ ! -f "$ROOT_DIR/kernel/Makefile" ]; then
@@ -874,17 +839,6 @@ jobs:
           if [ "$CLEAN_BASELINE" != "true" ]; then
             python3 "$GITHUB_WORKSPACE/.github/scripts/susfs_helpers.py" fix-selinux-hide "$KERNEL_DIR/$ROOT_DIR"
             ./scripts/config --file out/.config --enable KSU
-            if [ "$ROOT_FLAVOR" = "sukisu-nova" ]; then
-              # Match SukiSU builtin-new guide; legacy hook options stay disabled.
-              ./scripts/config --file out/.config \
-                --disable KSU_HACK_ARM64_BRANCH_LINK \
-                --disable KSU_TAMPER_SYSCALL_TABLE
-              if [ "$ENABLE_SUSFS" = "true" ]; then
-                ./scripts/config --file out/.config \
-                  --enable KSU_SUSFS_INLINE_HOOK \
-                  --enable KSU_LSM_SECURITY_HOOKS
-              fi
-            fi
             if [ "$ROOT_FLAVOR" = "bakasu" ]; then
               # 1:1 aligned with WildKernels BakaSU fragments
               ./scripts/config --file out/.config \
@@ -984,10 +938,6 @@ jobs:
               exit 1
             fi
           fi
-          if [ "$ROOT_FLAVOR" = "sukisu-nova" ] && [ "$ENABLE_SUSFS" = "true" ]; then
-            require_config KSU_SUSFS_INLINE_HOOK
-            require_config KSU_LSM_SECURITY_HOOKS
-          fi
           if [ "$ROOT_FLAVOR" = "bakasu" ] && [ "$ENABLE_LINEAGE_PROCFS_HIDE" = "true" ]; then
             require_config KSU_SUSFS_LINEAGE_HIDE
           fi
@@ -1020,13 +970,6 @@ jobs:
 
           set -o pipefail
           KSU_BUILD_ARGS=()
-          if [ "$ROOT_FLAVOR" = "sukisu-nova" ]; then
-            # SukiSU Nova v3.0.0 (UAPI 6) manager signature from the OP13 guide.
-            KSU_BUILD_ARGS+=(
-              KSU_EXPECTED_SIZE=0x035c
-              KSU_EXPECTED_HASH=947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef
-            )
-          fi
           timeout 2280 make -j"$NPROC" \
             O=out \
             ARCH=arm64 \
@@ -1328,12 +1271,11 @@ jobs:
 
           work = pathlib.Path(sys.argv[1])
           flavors_dir = work / "flavors"
-          order = ["bakasu", "kernelsu", "next", "sukisu-nova"]
+          order = ["bakasu", "kernelsu", "next"]
           slug_map = {
               "bakasu": "bakasu",
               "kernelsu": "kernelsu",
               "next": "ksun",
-              "sukisu-nova": "sukisu-nova",
           }
 
           passed = {}
