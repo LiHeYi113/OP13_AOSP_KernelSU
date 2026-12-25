@@ -16,7 +16,7 @@
 - 内核基线：`LineageOS/android_kernel_oneplus_sm8750`，默认跟随 LineageOS 对应分支。
 - 系统基线：LineageOS 24 / Android 17 AOSP。
 - 构建方式：GitHub Actions 自动化构建。
-- Root 方案：BakaSU、KernelSU、KernelSU-Next、SukiSU-Nova，按工作流参数选择。
+- Root 方案：BakaSU、KernelSU、KernelSU-Next，按工作流参数选择。
 - 隐藏方案：SUSFS；部分 Lineage_Hide 补丁仅对 BakaSU 提供可选集成。
 - 输出：内核构建产物、验证报告，以及可选的 AnyKernel3 ZIP / GitHub Release。
 
@@ -27,7 +27,6 @@
 | BakaSU | [Baka-SU/BakaSU](https://github.com/Baka-SU/BakaSU) | `main` |
 | KernelSU | [tiann/KernelSU](https://github.com/tiann/KernelSU) | `main`，集成 SUSFS 兼容补丁 |
 | KernelSU-Next | [pershoot/KernelSU-Next](https://github.com/pershoot/KernelSU-Next) | `dev-susfs` |
-| SukiSU-Nova | [SukiSU-Nova/SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova) | `builtin-new`，构建版本固定到经审查的 Commit |
 
 以上项目由各自维护者开发。本仓库负责将其适配到目标内核并自动构建，不代表这些项目的官方版本或官方支持。
 
@@ -73,7 +72,6 @@
 - [BakaSU](https://github.com/Baka-SU/BakaSU)
 - [KernelSU](https://github.com/tiann/KernelSU)
 - [KernelSU-Next](https://github.com/pershoot/KernelSU-Next)
-- [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)
 - [SUSFS](https://gitlab.com/simonpunk/susfs4ksu)
 - [Lineage_Hide（直接使用其补丁）](https://github.com/3515615107/Lineage_Hide)
 - [WildKernels/GKI_KernelSU_SUSFS（构建与集成参考）](https://github.com/WildKernels/GKI_KernelSU_SUSFS)
@@ -117,7 +115,6 @@ gh workflow run build_universal.yml --repo LiHeYi113/OP13_AOSP_KernelSU
 
 # 仅构建一种 Root 方案
 gh workflow run build_universal.yml --repo LiHeYi113/OP13_AOSP_KernelSU \
-  -f root_flavors="sukisu-nova"
 
 # 指定内核分支或 40 位 Commit SHA
 gh workflow run build_universal.yml --repo LiHeYi113/OP13_AOSP_KernelSU \
@@ -130,7 +127,6 @@ gh workflow run build_universal.yml --repo LiHeYi113/OP13_AOSP_KernelSU \
 | --- | --- | --- |
 | `kernel_ref` | `default` | 自动跟随内核上游默认分支，也可指定分支或 Commit SHA |
 | `modules_branch` | `default` | 指定模块和设备树源码分支 |
-| `root_flavors` | `all` | `all` 或 `bakasu` / `kernelsu` / `next` / `sukisu-nova` |
 | `lto_mode` | `thin` | `thin` 或 `none` |
 | `clang_url` | 工作流默认值 | 自定义 AOSP Clang 工具链下载地址 |
 | `enable_susfs` | `true` | 是否集成 SUSFS |
@@ -170,7 +166,6 @@ README.en.md                     # English documentation
 - [LineageOS](https://github.com/LineageOS)
 - [WildKernels](https://github.com/WildKernels/GKI_KernelSU_SUSFS)
 - [Lineage_Hide](https://github.com/3515615107/Lineage_Hide)
-- [BakaSU](https://github.com/Baka-SU/BakaSU)、[KernelSU](https://github.com/tiann/KernelSU)、[KernelSU-Next](https://github.com/pershoot/KernelSU-Next)、[SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)
 - [SUSFS](https://gitlab.com/simonpunk/susfs4ksu)、[AnyKernel3](https://github.com/osm0sis/AnyKernel3)、[Hybrid Mount](https://github.com/Hybrid-Mount/meta-hybrid_mount)
 
 ## 免责声明
