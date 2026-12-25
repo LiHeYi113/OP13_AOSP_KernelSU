@@ -5,7 +5,6 @@ Subcommands (1:1 aligned with WildKernels/GKI_KernelSU_SUSFS):
   guard-priority-helpers <fs/susfs.c>
   restore-context        <patch_file> <kernel_tree>
   fix-selinux-hide       <root_dir>
-  trim-sukisu-managers   <sukisu_dir>
   self-test
 """
 
@@ -218,90 +217,6 @@ def cmd_fix_selinux_hide(search_root: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# 4. trim-sukisu-managers (mirrors WildKernels trim_sukisu_managers.py)
-# ---------------------------------------------------------------------------
-_SUKISU_HASH = "947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef"
-_ROW_RE = re.compile(
-    r'^(?P<indent>\s*)'
-    r'(?P<braces>\{\s*(?:0x[0-9a-fA-F]+|\d+)\s*,\s*"[0-9a-fA-F]{64}"\s*\})'
-    r'\s*,?\s*'
-    r'(?P<comment>//\s*(?P<name>\S+))?\s*$'
-)
-_TABLE_START_RE = re.compile(r"apk_sign_keys\[\]\s*=\s*\{\s*$")
-
-
-def _table_bounds(lines: list[str], what: str) -> tuple[int, int]:
-    starts = [i for i, ln in enumerate(lines) if _TABLE_START_RE.search(ln)]
-    if len(starts) != 1:
-        die(f"{what}: expected 1 apk_sign_keys[] table, found {len(starts)}")
-    start = starts[0]
-    for i in range(start + 1, len(lines)):
-        if lines[i].strip().startswith("}"):
-            return start, i
-    die(f"{what}: closing brace of apk_sign_keys[] not found")
-
-
-def cmd_trim_sukisu_managers(sukisu_dir: str) -> None:
-    path = pathlib.Path(sukisu_dir) / "kernel" / "manager" / "apk_sign.c"
-    if not path.is_file():
-        print(f"  {path}: not found (skipping trim)")
-        return
-    source = path.read_text(encoding="utf-8", errors="replace")
-    lines = source.split("\n")
-
-    # SukiSU-Nova builtin-new at the pinned commit validates manager APKs
-    # through hardcoded check_v2_signature() calls in is_manager_apk(),
-    # rather than an apk_sign_keys[] table. There is nothing to trim there.
-    table_count = sum(1 for line in lines if _TABLE_START_RE.search(line))
-    if table_count == 0:
-        has_hardcoded_manager_checks = (
-            re.search(r"\b(?:static\s+)?bool\s+is_manager_apk\s*\(", source) is not None
-            and re.search(r"\bcheck_v2_signature\s*\(", source) is not None
-        )
-        if has_hardcoded_manager_checks:
-            print(
-                f"  {path}: no apk_sign_keys[] table; "
-                "using hardcoded is_manager_apk() checks (skip trim)"
-            )
-            return
-        die(
-            f"{path}: no apk_sign_keys[] table and unrecognized manager "
-            "verification layout; refusing to modify"
-        )
-
-    start, end = _table_bounds(lines, "pre-write")
-    rows = [i for i in range(start + 1, end) if _ROW_RE.match(lines[i])]
-    if len(rows) <= 1:
-        print(f"  {path}: already single-manager ({len(rows)} row)")
-        return
-    keep = [i for i in rows if _SUKISU_HASH in lines[i]]
-    if len(keep) != 1:
-        die(f"expected exactly 1 SukiSU cert row ({_SUKISU_HASH[:8]}...), found {len(keep)}")
-    m = _ROW_RE.match(lines[keep[0]])
-    assert m is not None
-    kept_row = f"{m.group('indent')}{m.group('braces')}," + (f" {m.group('comment')}" if m.group("comment") else "")
-
-    out = []
-    dropped = 0
-    for i, ln in enumerate(lines):
-        if i == keep[0]:
-            out.append(kept_row)
-        elif i in rows:
-            dropped += 1
-        else:
-            out.append(ln)
-    text = "\n".join(out)
-    path.write_text(text, encoding="utf-8")
-
-    check = path.read_text(encoding="utf-8", errors="replace").split("\n")
-    cs, ce = _table_bounds(check, "post-write")
-    rem = [i for i in range(cs + 1, ce) if _ROW_RE.match(check[i])]
-    if len(rem) != 1 or _SUKISU_HASH not in check[rem[0]]:
-        die("post-write check failed on SukiSU apk_sign_keys[]")
-    print(f"  SukiSU manager table trimmed: {len(rows)} -> 1 (dropped {dropped})")
-
-
-# ---------------------------------------------------------------------------
 # Minimal runnable self-test (no external test framework)
 # ---------------------------------------------------------------------------
 def cmd_self_test() -> None:
@@ -349,34 +264,6 @@ def cmd_self_test() -> None:
         assert "\nint security_context_to_sid_with_policy(" in out3
         assert "\nvoid __nocfi security_compute_av_user_with_policy(" in out3
 
-        # 4a. Current SukiSU-Nova builtin-new hardcoded manager checks.
-        sk_hardcoded = p / "sukisu_hardcoded" / "kernel" / "manager"
-        sk_hardcoded.mkdir(parents=True)
-        hardcoded_apk_sign = sk_hardcoded / "apk_sign.c"
-        hardcoded_source = (
-            "static bool is_manager_apk(struct file *file) {\n"
-            "    if (check_v2_signature(file, 0x363, dummy_hash)) return true;\n"
-            "    if (check_v2_signature(file, 0x35c, sukisu2_hash)) return true;\n"
-            "    return false;\n"
-            "}\n"
-        )
-        hardcoded_apk_sign.write_text(hardcoded_source, encoding="utf-8")
-        cmd_trim_sukisu_managers(str(p / "sukisu_hardcoded"))
-        assert hardcoded_apk_sign.read_text(encoding="utf-8") == hardcoded_source
-
-        # 4b. Table-based layout remains trimmed as before.
-        sk = p / "sukisu" / "kernel" / "manager"
-        sk.mkdir(parents=True)
-        (sk / "apk_sign.c").write_text(
-            "static struct k apk_sign_keys[] = {\n"
-            f'    {{ 0x35c, "{_SUKISU_HASH}" }}, // SukiSU\n'
-            '    { 0x033b, "c371061b19d8c7d7d6133c6a9bafe198fa944e50c1b31c9d8daa8d7f1fc2d2d6" }, // KSU\n'
-            "};\n",
-            encoding="utf-8",
-        )
-        cmd_trim_sukisu_managers(str(p / "sukisu"))
-        out4 = (sk / "apk_sign.c").read_text(encoding="utf-8")
-        assert _SUKISU_HASH in out4 and "c371061b" not in out4
 
     print("ALL SELF-TESTS PASSED!")
 
@@ -391,8 +278,6 @@ def main() -> None:
         cmd_restore_context(sys.argv[2], sys.argv[3])
     elif cmd == "fix-selinux-hide" and len(sys.argv) == 3:
         cmd_fix_selinux_hide(sys.argv[2])
-    elif cmd == "trim-sukisu-managers" and len(sys.argv) == 3:
-        cmd_trim_sukisu_managers(sys.argv[2])
     elif cmd == "self-test":
         cmd_self_test()
     else:
