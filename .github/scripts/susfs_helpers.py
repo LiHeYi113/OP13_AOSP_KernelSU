@@ -246,7 +246,29 @@ def cmd_trim_sukisu_managers(sukisu_dir: str) -> None:
     if not path.is_file():
         print(f"  {path}: not found (skipping trim)")
         return
-    lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
+    source = path.read_text(encoding="utf-8", errors="replace")
+    lines = source.split("\n")
+
+    # SukiSU-Nova builtin-new at the pinned commit validates manager APKs
+    # through hardcoded check_v2_signature() calls in is_manager_apk(),
+    # rather than an apk_sign_keys[] table. There is nothing to trim there.
+    table_count = sum(1 for line in lines if _TABLE_START_RE.search(line))
+    if table_count == 0:
+        has_hardcoded_manager_checks = (
+            re.search(r"\b(?:static\s+)?bool\s+is_manager_apk\s*\(", source) is not None
+            and re.search(r"\bcheck_v2_signature\s*\(", source) is not None
+        )
+        if has_hardcoded_manager_checks:
+            print(
+                f"  {path}: no apk_sign_keys[] table; "
+                "using hardcoded is_manager_apk() checks (skip trim)"
+            )
+            return
+        die(
+            f"{path}: no apk_sign_keys[] table and unrecognized manager "
+            "verification layout; refusing to modify"
+        )
+
     start, end = _table_bounds(lines, "pre-write")
     rows = [i for i in range(start + 1, end) if _ROW_RE.match(lines[i])]
     if len(rows) <= 1:
@@ -327,7 +349,22 @@ def cmd_self_test() -> None:
         assert "\nint security_context_to_sid_with_policy(" in out3
         assert "\nvoid __nocfi security_compute_av_user_with_policy(" in out3
 
-        # 4. trim-sukisu-managers
+        # 4a. Current SukiSU-Nova builtin-new hardcoded manager checks.
+        sk_hardcoded = p / "sukisu_hardcoded" / "kernel" / "manager"
+        sk_hardcoded.mkdir(parents=True)
+        hardcoded_apk_sign = sk_hardcoded / "apk_sign.c"
+        hardcoded_source = (
+            "static bool is_manager_apk(struct file *file) {\n"
+            "    if (check_v2_signature(file, 0x363, dummy_hash)) return true;\n"
+            "    if (check_v2_signature(file, 0x35c, sukisu2_hash)) return true;\n"
+            "    return false;\n"
+            "}\n"
+        )
+        hardcoded_apk_sign.write_text(hardcoded_source, encoding="utf-8")
+        cmd_trim_sukisu_managers(str(p / "sukisu_hardcoded"))
+        assert hardcoded_apk_sign.read_text(encoding="utf-8") == hardcoded_source
+
+        # 4b. Table-based layout remains trimmed as before.
         sk = p / "sukisu" / "kernel" / "manager"
         sk.mkdir(parents=True)
         (sk / "apk_sign.c").write_text(
