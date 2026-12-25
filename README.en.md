@@ -15,7 +15,7 @@ During development and maintenance of this downstream repository, the maintainer
 - Device: OnePlus 13 (`dodge` / `SM8750`).
 - Kernel baseline: `LineageOS/android_kernel_oneplus_sm8750`, following the corresponding LineageOS branch by default.
 - Build system: GitHub Actions.
-- Root variants: BakaSU, KernelSU, KernelSU-Next, and SukiSU-Nova.
+- Root variants: BakaSU, KernelSU, and KernelSU-Next.
 - Hiding support: SUSFS; selected Lineage_Hide-inspired patches are optionally available for BakaSU.
 - Outputs: kernel artifacts, verification reports, and optional AnyKernel3 ZIP / GitHub Release.
 
@@ -26,7 +26,6 @@ During development and maintenance of this downstream repository, the maintainer
 | BakaSU | [Baka-SU/BakaSU](https://github.com/Baka-SU/BakaSU) | `main` |
 | KernelSU | [tiann/KernelSU](https://github.com/tiann/KernelSU) | `main`, with SUSFS compatibility patch |
 | KernelSU-Next | [pershoot/KernelSU-Next](https://github.com/pershoot/KernelSU-Next) | `dev-susfs` |
-| SukiSU-Nova | [SukiSU-Nova/SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova) | `builtin-new`, pinned to a reviewed commit |
 
 These projects are maintained by their respective authors. This repository integrates them with the target kernel and does not represent an official build or support channel for those projects.
 
@@ -34,7 +33,7 @@ These projects are maintained by their respective authors. This repository integ
 
 ### Build and release automation
 - Uses official LineageOS OnePlus 13 kernel, modules, and device-tree sources.
-- Supports parallel builds of all four Root variants or a selected variant.
+- Supports parallel builds of all three Root variants or a selected variant.
 - Supports ThinLTO and no-LTO build modes.
 - Can package AnyKernel3 ZIPs and publish GitHub Releases after the configured checks.
 
@@ -72,7 +71,6 @@ This repository is a downstream modification of [hot-YUser/OP13_AOSP_KernelSU_SU
 - [BakaSU](https://github.com/Baka-SU/BakaSU)
 - [KernelSU](https://github.com/tiann/KernelSU)
 - [KernelSU-Next](https://github.com/pershoot/KernelSU-Next)
-- [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)
 - [SUSFS](https://gitlab.com/simonpunk/susfs4ksu)
 - [Lineage_Hide (patches used directly)](https://github.com/3515615107/Lineage_Hide)
 - [WildKernels/GKI_KernelSU_SUSFS (build and integration reference)](https://github.com/WildKernels/GKI_KernelSU_SUSFS)
@@ -114,7 +112,6 @@ gh workflow run build_universal.yml --repo LiHeYi113/OP13_AOSP_KernelSU
 
 # Build one Root variant
 gh workflow run build_universal.yml --repo LiHeYi113/OP13_AOSP_KernelSU \
-  -f root_flavors="sukisu-nova"
 
 # Select a kernel branch or 40-character commit SHA
 gh workflow run build_universal.yml --repo LiHeYi113/OP13_AOSP_KernelSU \
@@ -127,7 +124,6 @@ gh workflow run build_universal.yml --repo LiHeYi113/OP13_AOSP_KernelSU \
 | --- | --- | --- |
 | `kernel_ref` | `default` | Follow the upstream default branch, or specify a branch / commit SHA |
 | `modules_branch` | `default` | Select modules and device-tree source branch |
-| `root_flavors` | `all` | `all` or `bakasu` / `kernelsu` / `next` / `sukisu-nova` |
 | `lto_mode` | `thin` | `thin` or `none` |
 | `clang_url` | Workflow default | Custom AOSP Clang toolchain URL |
 | `enable_susfs` | `true` | Integrate SUSFS |
@@ -166,7 +162,6 @@ Thanks to the maintainers and contributors of:
 - [LineageOS](https://github.com/LineageOS)
 - [WildKernels](https://github.com/WildKernels/GKI_KernelSU_SUSFS)
 - [Lineage_Hide](https://github.com/3515615107/Lineage_Hide)
-- [BakaSU](https://github.com/Baka-SU/BakaSU), [KernelSU](https://github.com/tiann/KernelSU), [KernelSU-Next](https://github.com/pershoot/KernelSU-Next), and [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)
 - [SUSFS](https://gitlab.com/simonpunk/susfs4ksu), [AnyKernel3](https://github.com/osm0sis/AnyKernel3), and [Hybrid Mount](https://github.com/Hybrid-Mount/meta-hybrid_mount)
 
 ## Disclaimer
